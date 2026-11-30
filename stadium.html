@@ -1,0 +1,93 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>스크린 · 2026 케이뱅크 전략실 연말회식</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="stylesheet" href="party.css">
+<style>
+body{overflow:hidden}
+.wrap{height:100vh;padding:56px 4vw 3vh;display:flex;flex-direction:column;text-align:center}
+.head{display:flex;justify-content:space-between;align-items:center;gap:1vw}.head h1{margin:0;font-size:2.2vw}
+#content{flex:1;display:flex;flex-direction:column;justify-content:center;min-height:0;position:relative}
+.hero{font-family:Georgia,serif;font-size:6.5vw;font-weight:900;line-height:1.05}
+.lobby{display:grid;grid-template-columns:auto 1fr;gap:4vw;align-items:center;text-align:left;position:relative;z-index:1}
+.qr{background:#fff;padding:18px;border-radius:24px;box-shadow:0 0 50px rgba(245,199,107,.5);text-align:center;color:#2a0d1a;font-weight:800}
+.qr canvas{width:24vw;height:24vw;max-width:380px;max-height:380px;image-rendering:pixelated;display:block}
+.names{position:absolute;inset:0;pointer-events:none;z-index:0}
+.nm{position:absolute;padding:8px 16px;border-radius:999px;font-weight:800;font-size:1.2vw;background:rgba(255,255,255,.1);border:1px solid var(--line);animation:bob var(--d) ease-in-out infinite alternate}
+@keyframes bob{to{transform:translate(var(--x),var(--y))}}
+.q{font-size:2.5vw;line-height:1.5;font-weight:800;max-width:88vw;margin:2vh auto;word-break:keep-all}
+.answers{display:grid;grid-template-columns:1fr 1fr;gap:1.4vw;max-width:88vw;margin:0 auto;width:100%}
+.answers .opt{font-size:1.8vw;padding:1.4vw;flex-wrap:wrap}.answers .opt .n{width:3vw;height:3vw;font-size:1.7vw}
+.stat{flex-basis:100%;display:flex;align-items:center;gap:10px;font-size:1.2vw;color:var(--muted)}.stat .track{flex:1}
+.timer{font-size:5vw}.sum{margin-top:2vh;font-size:1.6vw;color:var(--muted)}
+.pod{display:flex;align-items:flex-end;justify-content:center;gap:2vw;margin-top:2vh}.pod>div{width:20vw;padding:2vw 1vw}
+.pod .first{padding-bottom:5vw;border-color:var(--gold);box-shadow:0 0 60px rgba(245,199,107,.4)}
+.pod .nmx{font-size:2.6vw;font-weight:900;margin:.6vw 0}
+.list{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 2vw;max-width:80vw;margin:3vh auto 0}
+.mini{display:flex;justify-content:space-between;padding:8px 14px;border-radius:12px;background:rgba(255,255,255,.06);font-size:1.2vw}
+.fade{animation:fin .6s ease}@keyframes fin{from{opacity:0;transform:translateY(20px)}}
+</style></head><body>
+<div class="wrap">
+  <div class="head"><span class="tag" id="sub"></span><h1 class="title gold" id="ttl"></h1><span class="tag" id="pc">0명 입장</span></div>
+  <div id="content"><h2>사회자 화면(master.html)을 열어 주세요…</h2></div>
+  <div id="conn" style="font-size:12px">● 연결 중…</div>
+</div>
+<script src="qr.js"></script><script src="config.js"></script><script src="net.js"></script><script src="fx.js"></script>
+<script>
+$('ttl').textContent=CONFIG.TITLE;$('sub').textContent=CONFIG.SUBTITLE;
+const c=$('content'),T=CONFIG.TIME_LIMIT*1000,URL_KEY='yearend2026_joinurl';
+/* QR 주소 결정: config 지정 > GitHub 등 웹주소 자동 > 직접 입력값. PC 파일(file://)·localhost 주소는 폰에서 열 수 없으므로 사용 안 함 */
+function isPublic(u){try{const x=new URL(u);return /^https?:$/.test(x.protocol)&&!/^(localhost|127\.|10\.|192\.168\.)/.test(x.hostname)}catch(e){return false}}
+function folderUrl(u){const x=new URL(u);x.search='';x.hash='';x.pathname=x.pathname.replace(/[^/]*$/,'');return x.href}
+function joinUrl(){if(CONFIG.JOIN_URL&&isPublic(CONFIG.JOIN_URL))return CONFIG.JOIN_URL;if(isPublic(location.href))return folderUrl(location.href);const v=localStorage.getItem(URL_KEY);return v&&isPublic(v)?v:''}
+let JOIN_URL=joinUrl();
+let D=null,key='',tId=null,rId=null,localEnd=0,namesKey='';
+function lobby(d){c.innerHTML=`<div class="names" id="names"></div><div class="lobby fade">
+  <div class="qr"><canvas id="qr"></canvas><div style="margin-top:10px;font-size:1.3vw">📱 카메라로 QR을 스캔하세요</div></div>
+  <div><div style="font-size:5vw">🎄🥂🎁</div><div class="hero gold">Year-End<br>Party Quiz</div>
+  <h2 style="font-size:2.2vw;margin:2vh 0 0">${esc(CONFIG.TITLE)}</h2><h2 style="font-size:3vw;margin:1vh 0 0">🎅 <span class="gold" id="lc">${d.n}</span>명 입장 완료</h2>
+  <p style="font-size:1.1vw;color:var(--muted);word-break:break-all">${esc(JOIN_URL)}</p></div></div>`;
+  if(!JOIN_URL){$('qr').parentElement.outerHTML=`<form id="urlForm" class="card" style="padding:24px;width:30vw;min-width:320px;text-align:left">
+      <div style="font-size:1.4vw;font-weight:900;color:#ff8a98">⚠️ QR 주소 설정 필요</div>
+      <p style="font-size:1vw;color:var(--muted);line-height:1.6">지금 이 화면은 <b>PC 파일</b>로 열려 있어 폰에서 접속할 수 없습니다.<br>GitHub Pages 주소로 stadium.html을 열거나, 아래에 참가자 접속 주소를 입력하세요.</p>
+      <label for="urlIn" style="font-size:1vw">참가자 접속 주소</label>
+      <input id="urlIn" placeholder="https://아이디.github.io/저장소이름/" style="width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:rgba(0,0,0,.3);color:#fff;font-size:1vw;margin:6px 0 10px">
+      <button class="btn" style="width:100%">QR 만들기</button><p id="urlMsg" style="color:#ff8a98;font-size:1vw"></p></form>`;
+    $('urlForm').addEventListener('submit',e=>{e.preventDefault();let v=$('urlIn').value.trim();if(v&&!/^https?:\/\//.test(v))v='https://'+v;
+      if(!isPublic(v)){$('urlMsg').textContent='https:// 로 시작하는 인터넷 주소를 입력하세요';return}localStorage.setItem(URL_KEY,v);JOIN_URL=v;lobby(D||{n:0,names:[]})});
+  }else{try{QRGen.draw($('qr'),JOIN_URL,12)}catch(e){$('qr').outerHTML='<p>'+esc(JOIN_URL)+'</p>'}}
+  floatNames(d)}
+function floatNames(d){const f=$('names');if(!f)return;f.innerHTML='';(d.names||[]).slice(-60).forEach((n,i)=>{const e=document.createElement('div');e.className='nm';e.textContent='🎅 '+n;
+  e.style.left=(2+(i*17)%86)+'%';e.style.top=(2+(i*29)%90)+'%';e.style.setProperty('--d',(3+(i%5)*.7)+'s');e.style.setProperty('--x',((i%2?1:-1)*(15+(i%4)*8))+'px');e.style.setProperty('--y',((i%3?1:-1)*(12+(i%5)*5))+'px');f.appendChild(e)});if($('lc'))$('lc').textContent=d.n}
+function optsHTML(q,st,R){return Object.entries(q.answers).map(([k,v])=>{const n=st?st.cnt[k]:0,pct=st&&st.total?Math.round(n/st.total*1000)/10:0;
+  return `<div class="opt ${R?(k===q.correct?'correct':'dim'):''}"><span class="n">${k}</span><span style="flex:1">${esc(v)}</span>${R?`<div class="stat"><div class="track"><div style="width:${pct}%"></div></div><b>${n}명 · ${pct}%</b></div>`:''}</div>`}).join('')}
+
+function onScreen(d){D=d;$('pc').textContent=d.n+'명 입장';const k=d.status+'|'+d.qi,q=QUESTIONS[d.qi];
+  if(k===key){ /* 같은 화면: 숫자만 갱신 */
+    if(d.status==='LOBBY'){const nk=(d.names||[]).join('|');if(nk!==namesKey){namesKey=nk;floatNames(d)}}
+    if(d.status==='QUESTION'&&$('ac'))$('ac').textContent=`${d.stat?d.stat.total:0} / ${d.n} 명 응답`;
+    return}
+  key=k;clearInterval(tId);clearInterval(rId);
+  if(d.status==='LOBBY'){namesKey=(d.names||[]).join('|');return lobby(d)}
+  if(d.status==='READY'&&q){c.innerHTML=`<div class="fade"><div class="steps" style="margin-bottom:1.5vh">${stepsHTML(d.qi)}</div><div style="font-size:6vw">${q.bonus?'🎁':'🔔'}</div><div class="hero ${q.bonus?'':'gold'}" style="${q.bonus?'color:#ff6b7c':''}">${esc(q.label)}</div><h2 style="font-size:3vw;margin:1vh 0">${esc(q.area)}</h2><p style="font-size:1.6vw;color:var(--muted)">문제 공개를 기다려 주세요</p></div>`;return}
+  if(d.status==='BONUS_INTRO'){c.innerHTML=`<div class="fade"><div style="font-size:8vw">🎁</div><div class="hero" style="color:#ff6b7c">BONUS ROUND</div><h2 style="font-size:2.6vw">보너스 문제 ${QUESTIONS.filter(x=>x.bonus).length}개! 역전의 기회를 잡으세요</h2></div>`;confetti();return}
+  if((d.status==='QUESTION'||d.status==='RESULT')&&q){const R=d.status==='RESULT',st=d.stat;
+    c.innerHTML=`<div class="fade"><div class="steps" style="margin-bottom:1.5vh">${stepsHTML(d.qi)}</div>
+      <div style="display:flex;justify-content:center;align-items:center;gap:2vw"><span class="tag ${q.bonus?'bonus':''}" style="font-size:1.6vw">${esc(q.label)} · ${esc(q.area)}</span>${R?'':'<span id="tm" class="timer"></span>'}</div>
+      ${R?'':'<div class="track" style="max-width:60vw;margin:1vh auto"><div id="bar"></div></div>'}
+      <div class="q">${esc(q.question)}</div><div class="answers">${optsHTML(q,st,R)}</div>
+      ${R?`<div class="sum">정답 <b class="gold">${esc(q.explain)}</b> · 정답자 ${st.ok}명 / 응답 ${st.total}명 · 정답률 ${st.total?Math.round(st.ok/st.total*1000)/10:0}%</div>`:`<div class="sum gold" id="ac">${st?st.total:0} / ${d.n} 명 응답</div>`}</div>`;
+    if(R){confetti();return}
+    localEnd=Date.now()+d.remain;const tick=()=>{const ms=Math.max(0,localEnd-Date.now()),t=$('tm'),b=$('bar');if(!t)return clearInterval(tId);
+      t.textContent=ms?(ms/1000).toFixed(1):'TIME UP';b.style.width=(ms/T*100)+'%';t.classList.toggle('danger',ms<=3000);b.classList.toggle('danger',ms<=3000);if(!ms)clearInterval(tId)};tick();tId=setInterval(tick,100);return}
+  if(d.status==='END'){c.innerHTML='<div class="fade"><div style="font-size:8vw">✨</div><div class="hero gold">퀴즈 종료!</div><h2 style="font-size:2.4vw">결과를 집계하고 있습니다…</h2></div>';return}
+  if(d.status==='AWARD'){const lb=d.board||[];
+    const pod=(p,cl,ic,lab)=>`<div class="card ${cl}"><div style="font-size:4vw">${ic}</div><div class="tag">${lab}</div><div class="nmx">${p?esc(p.name):'-'}</div><div style="font-size:1.2vw;color:var(--muted)">${p?recText(p):''}</div></div>`;
+    const rest=lb.slice(3),pages=[];for(let i=0;i<rest.length;i+=15)pages.push(rest.slice(i,i+15));
+    c.innerHTML=`<div class="fade"><div class="hero gold" style="font-size:5vw">🏆 AWARDS</div><div class="pod">${pod(lb[1],'','🥈','2ND')}${pod(lb[0],'first','👑','1ST')}${pod(lb[2],'','🥉','3RD')}</div><div class="list" id="list"></div><p id="pg" style="color:var(--muted)"></p></div>`;
+    let pg=0;const draw=()=>{if(!pages.length)return;$('list').innerHTML=pages[pg].map((p,j)=>`<div class="mini"><b>${pg*15+j+4}위</b><span>${esc(p.name)}</span><span>${p.correct}개</span></div>`).join('');$('pg').textContent=pages.length>1?`${pg+1} / ${pages.length}`:'';pg=(pg+1)%pages.length};
+    draw();if(pages.length>1)rId=setInterval(draw,5000);confetti();setTimeout(confetti,1500)}}
+/* 사회자 접속 전에도 QR은 보이게 */
+lobby({n:0,names:[]});key='LOBBY|-1';
+listen('-screen',{screen:onScreen},()=>send('-screen','need',{}));
+listen('',{});
+</script></body></html>

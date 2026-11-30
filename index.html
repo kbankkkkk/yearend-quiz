@@ -1,0 +1,102 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>2026 케이뱅크 전략실 연말회식 퀴즈</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="stylesheet" href="party.css">
+<style>
+.wrap{max-width:520px;margin:0 auto;padding:54px 18px 30px;min-height:100vh}
+.center{text-align:center}.box{padding:24px;margin-top:18px}
+input{width:100%;padding:16px;border-radius:14px;border:1px solid var(--line);background:rgba(0,0,0,.3);color:#fff;font-size:18px}
+.q{font-size:17px;line-height:1.6;font-weight:700;margin:14px 0 16px;word-break:keep-all}
+.opts{display:grid;gap:10px}.big{font-size:72px;margin:10px 0}
+.me{font-size:13px;color:var(--muted);text-align:center;margin-top:18px}
+.rank{font-size:48px;font-weight:900}
+</style></head><body>
+<div class="wrap">
+  <div class="center"><div class="tag" id="sub"></div><h1 class="title gold" id="ttl" style="margin:14px 0 0;font-size:24px;word-break:keep-all"></h1></div>
+  <section id="v-join" class="card box center">
+    <div class="tree">🎄</div><h2 style="margin:6px 0 16px">파티 입장하기</h2>
+    <form id="joinForm"><label for="name" style="display:block;text-align:left;margin-bottom:8px;color:var(--muted)">이름</label>
+      <input id="name" maxlength="12" autocomplete="off" placeholder="예) 홍길동">
+      <button class="btn" style="width:100%;margin-top:14px">🎁 입장</button></form>
+    <p id="msg" style="color:#ff8a98" aria-live="polite"></p>
+  </section>
+  <section id="v-wait" class="card box center hidden"><div class="big">🥂</div><h2>입장 완료!</h2><p style="color:var(--muted)">스크린을 봐 주세요.<br>곧 퀴즈가 시작됩니다.</p></section>
+  <section id="v-ready" class="card box center hidden"><div id="rTag" class="tag"></div><div class="big">🔔</div><h2 id="rArea"></h2><p style="color:var(--muted)">문제가 곧 공개됩니다. 준비하세요!</p></section>
+  <section id="v-bonus" class="card box center hidden"><div class="big">🎁</div><h2 class="gold">BONUS ROUND</h2><p>보너스 문제가 남았습니다!<br>역전의 기회를 잡으세요.</p></section>
+  <section id="v-quiz" class="hidden" style="margin-top:16px">
+    <div class="steps" id="steps"></div>
+    <div class="card box">
+      <div style="display:flex;justify-content:space-between;align-items:center"><span id="qTag" class="tag"></span><span id="tm" class="timer" style="font-size:38px"></span></div>
+      <div class="track" style="margin-top:10px"><div id="bar"></div></div>
+      <div class="q" id="qText"></div><div class="opts" id="opts"></div>
+      <p id="qMsg" class="center" style="font-weight:800;margin:16px 0 0" aria-live="polite"></p>
+    </div>
+  </section>
+  <section id="v-end" class="card box center hidden"><div class="big">✨</div><h2>퀴즈 종료!</h2><p style="color:var(--muted)">결과를 집계 중입니다…</p></section>
+  <section id="v-award" class="card box center hidden"><div class="big">🏆</div><h2>나의 최종 순위</h2><div class="rank gold" id="myRank">집계 중…</div><p id="myRec"></p></section>
+  <div class="me"><span id="me"></span> <span id="conn">● 연결 중…</span></div>
+</div>
+<script src="config.js"></script><script src="net.js"></script><script src="fx.js"></script>
+<script>
+$('ttl').textContent=CONFIG.TITLE;$('sub').textContent=CONFIG.SUBTITLE;
+const SK='yearend2026_player_'+CONFIG.ROOM, T=CONFIG.TIME_LIMIT*1000;
+let P=JSON.parse(localStorage.getItem(SK)||'null'); /* {pid,name,gid} */
+let S=null, mine={}, localEnd=0, tId=null, pending=null, lastKey='', rankInfo=null;
+const views=['join','wait','ready','bonus','quiz','end','award'];
+const show=v=>views.forEach(x=>$('v-'+x).classList.toggle('hidden',x!==v));
+const uid=()=>crypto.randomUUID?crypto.randomUUID().slice(0,12):Math.random().toString(36).slice(2,14);
+
+$('joinForm').addEventListener('submit',e=>{e.preventDefault();const name=$('name').value.trim();if(!name){$('msg').textContent='이름을 입력해 주세요';return}
+  P={pid:(P&&P.pid)||uid(),name,gid:S?S.gid:null};localStorage.setItem(SK,JSON.stringify(P));$('msg').textContent='입장 중…';startPlayer()});
+
+let started=false;
+function startPlayer(){$('me').textContent='🎅 '+P.name;
+  if(!started){started=true;listen('-p-'+P.pid,{you:onYou,ack:onAck,state:onState},hello);}
+  else hello();
+  clearInterval(window._hi);window._hi=setInterval(()=>{if(!P)return;if(!S||!mine.__known)hello()},3000)}
+function hello(){if(P)send('-host','hello',{pid:P.pid,name:P.name,gid:P.gid})}
+
+function onYou(m){if(!P)return;
+  if(!m.known){ /* 사회자가 초기화했거나 모르는 참가자 → 다시 입장 */
+    if(P.gid&&P.gid!==m.gid){localStorage.removeItem(SK);P={pid:P.pid,name:'',gid:null};mine={};$('me').textContent='';show('join');$('msg').textContent='새 게임이 시작되었습니다. 다시 입장해 주세요.';return}
+    hello();return}
+  P.gid=m.gid;localStorage.setItem(SK,JSON.stringify(P));
+  mine=m.answers||{};mine.__known=true;rankInfo=m.rank||rankInfo;$('msg').textContent='';if(S)paint(true)}
+function onAck(m){if(!pending||pending.no!==m.no)return;mine[m.no]={sel:m.sel,ok:m.ok,ms:m.ms};pending=null;paint(true)}
+function onState(s){if(P&&P.gid&&s.gid!==P.gid){hello();}
+  const key=s.status+'|'+s.qi;
+  if(s.status==='QUESTION'&&(key!==lastKey||!localEnd))localEnd=Date.now()+s.remain-150;
+  S=s;if(key!==lastKey){lastKey=key;paint(false)}}
+
+function paint(force){if(!P||!P.name||!mine.__known){if(!P||!P.name)show('join');return}
+  const s=S,q=QUESTIONS[s.qi];clearInterval(tId);
+  if(s.status==='LOBBY')return show('wait');
+  if(s.status==='READY'&&q){$('rTag').textContent=q.label;$('rTag').className='tag'+(q.bonus?' bonus':'');$('rArea').textContent=q.area;return show('ready')}
+  if(s.status==='BONUS_INTRO')return show('bonus');
+  if(s.status==='END')return show('end');
+  if(s.status==='AWARD'){show('award');if(rankInfo){$('myRank').textContent=`${rankInfo.rank}위 / ${rankInfo.of}명`;$('myRec').textContent=recText(rankInfo);if(rankInfo.rank<=3)confetti()}else hello();return}
+  if(!q)return;
+  show('quiz');const R=s.status==='RESULT',a=mine[q.no];
+  $('steps').innerHTML=stepsHTML(s.qi);$('qTag').textContent=q.label;$('qTag').className='tag'+(q.bonus?' bonus':'');$('qText').textContent=q.question;
+  const sel=a?a.sel:pending?pending.sel:null;
+  $('opts').innerHTML=Object.entries(q.answers).map(([k,v])=>{let cl='';
+    if(R)cl=k===q.correct?'correct':(sel===k?'wrong':'dim');else if(sel)cl=sel===k?'picked':'dim';
+    return `<button type="button" class="opt ${cl}" data-k="${k}" ${sel||R?'disabled':''}><span class="n">${k}</span><span>${esc(v)}</span></button>`}).join('');
+  $('opts').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>pick(q,b.dataset.k)));
+  if(R){$('tm').textContent='';$('bar').style.width='0%';
+    $('qMsg').innerHTML=!a?(sel?'⚠️ 답변이 접수되지 않았어요':'⏰ 미응답'):a.ok?`<span style="color:#3ddc84">🎉 정답! (${(a.ms/1000).toFixed(2)}초)</span>`:`<span style="color:#ff8a98">😢 오답 · 정답 ${esc(q.explain)}</span>`;
+    if(a&&a.ok&&!force)confetti();return}
+  $('qMsg').textContent=a?'✅ 답변 접수 완료! 결과를 기다려 주세요':pending?'전송 중…':'';
+  const tick=()=>{const ms=Math.max(0,localEnd-Date.now());$('tm').textContent=(ms/1000).toFixed(1);$('bar').style.width=(ms/T*100)+'%';
+    $('tm').classList.toggle('danger',ms<=3000);$('bar').classList.toggle('danger',ms<=3000);
+    if(!ms){clearInterval(tId);if(!sel){$('opts').querySelectorAll('button').forEach(b=>{b.disabled=true;b.classList.add('dim')});$('qMsg').textContent='⏰ 시간 종료'}}};
+  tick();tId=setInterval(tick,100)}
+
+function pick(q,k){if(mine[q.no]||pending)return;const left=localEnd-Date.now();if(left<=0)return;
+  pending={no:q.no,sel:k,ms:Math.max(0,Math.min(T,T-Math.round(left))),tries:0};paint(true);trySend()}
+function trySend(){if(!pending)return;if(pending.tries++>=5){$('qMsg').textContent='⚠️ 전송 실패 · 네트워크를 확인해 주세요';return}
+  send('-host','answer',{pid:P.pid,no:pending.no,sel:pending.sel,ms:pending.ms});setTimeout(()=>{if(pending)trySend()},1500)}
+
+listen('',{state:onState});
+if(P&&P.name){startPlayer()}else show('join');
+</script></body></html>

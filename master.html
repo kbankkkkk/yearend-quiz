@@ -1,0 +1,132 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>사회자 · 2026 케이뱅크 전략실 연말회식</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="stylesheet" href="party.css">
+<style>
+.wrap{max-width:1000px;margin:0 auto;padding:50px 20px 30px}
+.grid{display:grid;grid-template-columns:1fr 300px;gap:18px}@media(max-width:820px){.grid{grid-template-columns:1fr}}
+.box{padding:22px}.ctrl{display:grid;gap:10px}
+.q{font-size:20px;line-height:1.6;font-weight:700;margin:14px 0;word-break:keep-all}.opts{display:grid;gap:10px}
+.status{font-size:13px;letter-spacing:.12em;color:var(--muted)}
+.mini{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed rgba(255,255,255,.12);font-size:14px}
+input{padding:14px;border-radius:12px;border:1px solid var(--line);background:rgba(0,0,0,.3);color:#fff;font-size:18px;text-align:center}
+.cnt{font-size:13px;color:var(--muted)}
+.warn{background:rgba(200,32,58,.25);border:1px solid #ff8a98;border-radius:12px;padding:10px 12px;font-size:13px}
+</style></head><body>
+<div class="wrap">
+  <section id="lock" class="card box" style="max-width:360px;margin:80px auto;text-align:center">
+    <div class="tree">🎅</div><h2>사회자 화면</h2>
+    <form id="pinForm"><label for="pin" class="status">HOST PIN</label><br><input id="pin" type="password" inputmode="numeric" style="width:100%;margin:8px 0 12px">
+    <button class="btn" style="width:100%">입장</button></form><p id="pinMsg" style="color:#ff8a98" aria-live="polite"></p>
+  </section>
+  <div id="app" class="hidden">
+    <div style="text-align:center;margin-bottom:14px"><div class="tag">HOST CONSOLE</div> <span id="conn" class="cnt">● 연결 중…</span><h1 class="title gold" id="ttl" style="margin:10px 0"></h1><div class="steps" id="steps"></div></div>
+    <div class="grid">
+      <section class="card box">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+          <div><div class="status" id="status">-</div><span id="qTag" class="tag" style="margin-top:6px"></span> <b id="area" style="margin-left:6px"></b></div>
+          <div style="text-align:right"><div id="tm" class="timer" style="font-size:44px"></div><div class="cnt" id="answered" aria-live="polite"></div></div>
+        </div>
+        <div class="track" style="margin-top:10px"><div id="bar" style="width:0"></div></div>
+        <div class="q" id="qText"></div><div class="opts" id="opts"></div>
+        <p id="explain" style="font-weight:800;color:#3ddc84"></p>
+      </section>
+      <aside class="ctrl">
+        <div class="warn">⚠️ 이 사회자 화면이 <b>진행 서버 역할</b>을 합니다. 퀴즈가 끝날 때까지 이 탭을 닫지 마세요. (새로고침은 괜찮아요)</div>
+        <div class="card box ctrl">
+          <button type="button" class="btn green" id="next" style="font-size:19px;padding:18px">▶ 시작</button>
+          <button type="button" class="btn ghost" id="back">◀ 현재 문제 다시 준비</button>
+        </div>
+        <div class="card box"><div class="status">참가자</div><div style="font-size:30px;font-weight:900" id="pc">0명</div>
+          <div class="status" style="margin-top:12px">실시간 TOP 5</div><div id="top"></div></div>
+        <button type="button" class="btn red" id="reset">🔄 전체 초기화 (참가자·답변 삭제)</button>
+      </aside>
+    </div>
+  </div>
+</div>
+<script src="config.js"></script><script src="net.js"></script><script src="fx.js"></script>
+<script>
+$('ttl').textContent=CONFIG.TITLE;
+const KEY='yearend2026_host_'+CONFIG.ROOM, T=CONFIG.TIME_LIMIT*1000;
+const lastMain=QUESTIONS.filter(q=>!q.bonus).length-1, hasBonus=QUESTIONS.some(q=>q.bonus);
+const newGame=()=>({gid:Math.random().toString(36).slice(2,10),status:'LOBBY',qi:-1,endsAt:0,players:{},answers:{}});
+let G=JSON.parse(localStorage.getItem(KEY)||'null')||newGame(), tId=null, saveT=null;
+const save=()=>localStorage.setItem(KEY,JSON.stringify(G));
+const cur=()=>QUESTIONS[G.qi];
+
+/* ---------- 집계 ---------- */
+function board(){const scored=new Set(SCORED.map(q=>q.no));
+  return Object.entries(G.players).map(([pid,p])=>{let correct=0,ms=0;Object.entries(G.answers[pid]||{}).forEach(([no,a])=>{if(a.ok&&scored.has(+no)){correct++;ms+=a.ms}});return{pid,name:p.name,correct,ms,t:p.t}})
+    .sort((a,b)=>b.correct-a.correct||a.ms-b.ms||a.t-b.t)}
+function stat(q){const cnt={};Object.keys(q.answers).forEach(k=>cnt[k]=0);let total=0;Object.values(G.answers).forEach(a=>{const x=a[q.no];if(x){total++;if(cnt[x.sel]!==undefined)cnt[x.sel]++}});return{cnt,total,ok:cnt[q.correct]||0}}
+
+/* ---------- 방송 ---------- */
+function pubState(){send('','state',{gid:G.gid,status:G.status,qi:G.qi,remain:G.status==='QUESTION'?Math.max(0,G.endsAt-Date.now()):0,n:Object.keys(G.players).length})}
+function pubScreen(){const q=cur(),d={gid:G.gid,status:G.status,qi:G.qi,remain:G.status==='QUESTION'?Math.max(0,G.endsAt-Date.now()):0,
+    names:Object.values(G.players).sort((a,b)=>a.t-b.t).map(p=>p.name),n:Object.keys(G.players).length};
+  if(q&&(G.status==='QUESTION'||G.status==='RESULT'))d.stat=stat(q);
+  if(G.status==='AWARD')d.board=board().map(({name,correct,ms})=>({name,correct,ms}));
+  send('-screen','screen',d)}
+function you(pid){const lb=board(),i=lb.findIndex(x=>x.pid===pid);
+  send('-p-'+pid,'you',{gid:G.gid,known:!!G.players[pid],answers:G.answers[pid]||{},rank:G.status==='AWARD'&&i>=0?{rank:i+1,of:lb.length,correct:lb[i].correct,ms:lb[i].ms}:null})}
+function publish(){save();pubState();pubScreen();render()}
+let screenT=null;const pubScreenSoon=()=>{if(!screenT)screenT=setTimeout(()=>{screenT=null;pubScreen()},700)};
+
+/* ---------- 참가자 메시지 처리 ---------- */
+function onHello(m){if(!m.pid)return;
+  if(m.gid&&m.gid!==G.gid&&!G.players[m.pid]){you(m.pid);return} /* 이전 게임의 참가자 → 다시 입장 안내 */
+  if(m.name&&!G.players[m.pid]){G.players[m.pid]={name:String(m.name).slice(0,12),t:Date.now()};save();render();pubScreenSoon()}
+  you(m.pid);
+  send('-p-'+m.pid,'state',{gid:G.gid,status:G.status,qi:G.qi,remain:G.status==='QUESTION'?Math.max(0,G.endsAt-Date.now()):0})}
+function onAnswer(m){const q=cur();if(!m.pid||!G.players[m.pid]||!q||m.no!==q.no)return;
+  G.answers[m.pid]=G.answers[m.pid]||{};
+  if(!G.answers[m.pid][q.no]){
+    if(G.status!=='QUESTION'||Date.now()>G.endsAt+2000)return; /* 마감 후 도착(2초 유예) 무시 */
+    const ms=Math.max(0,Math.min(T,Number(m.ms)||T));
+    G.answers[m.pid][q.no]={sel:String(m.sel),ok:String(m.sel)===q.correct,ms};save();render();pubScreenSoon()}
+  send('-p-'+m.pid,'ack',{no:q.no,...G.answers[m.pid][q.no]})}
+
+/* ---------- 진행 ---------- */
+function go(status,qi){G.status=status;if(qi!==undefined)G.qi=qi;if(status==='QUESTION')G.endsAt=Date.now()+T;publish();
+  if(status==='AWARD')Object.keys(G.players).forEach((pid,i)=>setTimeout(()=>you(pid),i*60))}
+function plan(){const i=G.qi,n=QUESTIONS.length;
+  switch(G.status){
+    case 'LOBBY':return['▶ '+QUESTIONS[0].label+' 준비',()=>go('READY',0)];
+    case 'READY':return['📝 문제 공개 ('+CONFIG.TIME_LIMIT+'초)',()=>go('QUESTION')];
+    case 'QUESTION':return['✅ 정답 공개',()=>go('RESULT')];
+    case 'RESULT':if(i===lastMain&&hasBonus)return['🎁 보너스 라운드 안내',()=>go('BONUS_INTRO')];
+      if(i>=n-1)return['✨ 퀴즈 종료',()=>go('END')];return['▶ '+QUESTIONS[i+1].label+' 준비',()=>go('READY',i+1)];
+    case 'BONUS_INTRO':return['▶ '+QUESTIONS[i+1].label+' 준비',()=>go('READY',i+1)];
+    case 'END':return['🏆 시상 (순위 발표)',()=>go('AWARD')];
+  }return['시상 화면 표시 중',null]}
+$('next').addEventListener('click',()=>{const [,f]=plan();if(!f)return;
+  if(G.status==='QUESTION'&&Date.now()<G.endsAt&&!confirm('아직 시간이 남았습니다. 정답을 공개할까요?'))return;f()});
+$('back').addEventListener('click',()=>{const q=cur();if(!q||!confirm(q.label+' 를 다시 준비 상태로 돌립니다.\n이 문제에 제출된 답변은 삭제됩니다.'))return;
+  Object.values(G.answers).forEach(a=>delete a[q.no]);go('READY')});
+$('reset').addEventListener('click',()=>{if(!confirm('참가자와 답변을 모두 삭제하고 처음(로비)으로 돌아갑니다.\n참가자들은 다시 입장해야 합니다. 진행할까요?'))return;G=newGame();publish()});
+
+/* ---------- 화면 ---------- */
+function render(){const q=cur(),[label,f]=plan(),n=Object.keys(G.players).length;
+  $('steps').innerHTML=stepsHTML(G.qi);
+  $('status').textContent={LOBBY:'LOBBY · 참가자 입장 중',READY:'READY · 문제 공개 전',QUESTION:'QUESTION LIVE',RESULT:'ANSWER REVEALED',BONUS_INTRO:'BONUS ROUND 안내',END:'퀴즈 종료',AWARD:'시상'}[G.status];
+  $('next').textContent=label;$('next').disabled=!f;$('back').disabled=!(q&&(G.status==='QUESTION'||G.status==='RESULT'));
+  $('pc').textContent=n+'명';
+  $('top').innerHTML=board().slice(0,5).map((p,i)=>`<div class="mini"><span>${i+1}. ${esc(p.name)}</span><span>${p.correct}개 · ${(p.ms/1000).toFixed(1)}s</span></div>`).join('')||'<div class="cnt">-</div>';
+  clearInterval(tId);$('tm').textContent='';$('bar').style.width='0';$('answered').textContent='';
+  if(q&&['READY','QUESTION','RESULT'].includes(G.status)){
+    $('qTag').textContent=q.label;$('qTag').className='tag'+(q.bonus?' bonus':'');$('area').textContent=q.area;$('qText').textContent=q.question;
+    $('opts').innerHTML=Object.entries(q.answers).map(([k,v])=>`<div class="opt ${k===q.correct?'correct':''}"><span class="n">${k}</span><span>${esc(v)}</span></div>`).join('');
+    $('explain').textContent='정답: '+q.explain;
+    if(G.status!=='READY')$('answered').textContent=`답변 ${stat(q).total} / ${n}`;
+    if(G.status==='QUESTION'){const tick=()=>{const ms=Math.max(0,G.endsAt-Date.now());$('tm').textContent=ms?(ms/1000).toFixed(1):'TIME UP';$('bar').style.width=(ms/T*100)+'%';$('tm').classList.toggle('danger',ms<=3000);if(!ms)clearInterval(tId)};tick();tId=setInterval(tick,100)}
+  }else{$('qTag').textContent='';$('area').textContent='';$('opts').innerHTML='';$('explain').textContent='';
+    $('qText').textContent={LOBBY:'참가자 입장을 기다리는 중… (스크린에 QR 표시)',BONUS_INTRO:'🎁 보너스 라운드 안내 화면 표시 중',END:'✨ 종료 화면 표시 중',AWARD:'🏆 시상 화면 표시 중'}[G.status]||''}}
+
+function boot(){$('lock').classList.add('hidden');$('app').classList.remove('hidden');render();
+  listen('-host',{hello:onHello,answer:onAnswer});
+  listen('-screen',{need:()=>pubScreen()});
+  listen('',{},()=>publish());
+  setInterval(pubState,4000);setInterval(pubScreen,5000)}
+$('pinForm').addEventListener('submit',e=>{e.preventDefault();if($('pin').value===CONFIG.HOST_PIN){sessionStorage.setItem('yeHost','1');boot()}else $('pinMsg').textContent='PIN이 올바르지 않습니다'});
+if(sessionStorage.getItem('yeHost')==='1')boot();
+</script></body></html>
