@@ -17,6 +17,7 @@ const CONFIG = {
   JOIN_URL: ''
 };
 
+/* answers 키: 1~4 → 화면에는 ①~④로 표시 / correct: 정답 번호 */
 const QUESTIONS = [
   {no:1, label:'Q1', area:'신상품', question:"케이뱅크는 '26.10월 대학생·사회초년생·청년 사업자의 학업, 취업 준비, 창업 초기 자금을 지원하는 정책서민금융상품 '햇살론유스'를 출시했는데요. 이 상품의 1인당 최대 대출 한도는?",
    answers:{1:'500만원',2:'900만원',3:'1,200만원',4:'2,000만원'}, correct:'3', explain:'③ 1,200만원'},
@@ -38,10 +39,12 @@ const QUESTIONS = [
    answers:{1:'35,000보',2:'49,000보',3:'56,000보',4:'70,000보'}, correct:'3', explain:'③ 56,000보 (하루 8,000보 × 7일)'},
   {no:10, label:'Q10', area:'보안·AI', question:"케이뱅크·카카오뱅크·토스뱅크와 금융보안원이 공동 개발해 '26.7월부터 운영 중인 '보이스피싱 탐지 AI 공동모델'은 원본 데이터는 공유하지 않고 학습된 모델 가중치만 공유·병합해요. 이 기술의 명칭은?",
    answers:{1:'전이학습(Transfer Learning)',2:'연합학습(Federated Learning)',3:'강화학습(Reinforcement Learning)',4:'앙상블학습(Ensemble Learning)'}, correct:'2', explain:'② 연합학습(Federated Learning)'},
-  {no:11, label:'BONUS 1', bonus:true, area:'AI 거버넌스', question:"케이뱅크는 'AI 윤리원칙'을 수립하고 전사 AI 거버넌스를 구축해, '26.9월 AI 기획·개발·운영 전 과정의 위험관리 체계를 인정받는 AI 경영시스템 국제표준 인증을 획득했는데요. 이 국제표준은?",
-   answers:{1:'ISO/IEC 27001',2:'ISO/IEC 42001',3:'ISO 9001',4:'ISO 22301'}, correct:'2', explain:'② ISO/IEC 42001 (AI 경영시스템)'},
-  {no:12, label:'BONUS 2', bonus:true, area:'AI 이체', question:"케이뱅크는 '26.7월 문장 입력이나 음성 명령만으로 송금하는 'AI 이체'를 출시했는데요, 안드로이드·iOS 모두에서 음성 송금을 지원하는 건 금융권 최초였어요. 다음 중 'AI 이체'의 기능이 아닌 것은?",
-   answers:{1:'별명·계좌번호 일부만으로 수취 계좌 추천',2:'축의금 등 목적·관계에 맞는 송금액 제안',3:'송금 이력 기반 수취인 자동 찾기',4:'해외 수취인에게 스테이블코인 즉시 송금'}, correct:'4', explain:'④ 해외 수취인에게 스테이블코인 즉시 송금'}
+  {no:11, label:'BONUS 1', bonus:true, area:'전략실 뉴페이스', question:"올해 전략실에 새로 온 분의 수는? (입사 + 이동 포함)",
+   answers:{1:'3명',2:'4명',3:'5명',4:'6명'}, correct:'2', explain:'② 4명 (강예은, 서정은, 이승규, 권고운)'},
+  {no:12, label:'BONUS 2', bonus:true, area:'경조사', question:"올해 경조사 게시판에 언급된 적이 없는 직원은?",
+   answers:{1:'이형준',2:'권고운',3:'서정은',4:'변우혁'}, correct:'4', explain:'④ 변우혁 (이형준-출산, 권고운-결혼, 서정은-결혼)'},
+  {no:13, label:'BONUS 3', bonus:true, area:'땡스케미', question:"올해 땡스케미로 2회 이상의 칭찬의 메시지를 받은 전략실 직원은?",
+   answers:{1:'김수연',2:'박수정',3:'박우진',4:'조상아'}, correct:'3', explain:'③ 박우진 (나머지 분들은 1회 칭찬의 메시지를 받음)'}
 ];
 
 const SCORED = QUESTIONS.filter(q => CONFIG.BONUS_COUNTS || !q.bonus);
@@ -49,4 +52,3 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const stepsHTML = i => QUESTIONS.map((x,k)=>`<span class="${k===i?'on':k<i?'done':''} ${x.bonus?'b':''}">${x.bonus?'B'+(k-QUESTIONS.filter(y=>!y.bonus).length+1):k+1}</span>`).join('');
 const recText = p => `${p.correct}/${SCORED.length} · ${(p.ms/1000).toFixed(2)}초`;
-
